@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html>
+
+<body>
+
+    <h2>🎮 Ram's Game List</h2>
+
+    <input id="gameName" placeholder="Enter game name">
+
+    <button onclick="saveGame()">Save Game</button>
+
+    <h3>Saved Games</h3>
+    <ul id="gameList"></ul>
+
+    <p id="message"></p>
+
+    <script>
+
+        // 1. Send game to Backend
+
+        async function saveGame() {
+
+            const name = document.getElementById("gameName").value;
+
+            if (!name.trim()) {
+                alert("Enter a game name");
+                return;
+            }
+
+            try {
+                const response = await fetch("http://localhost:3000/save-game", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ name: name })
+                });
+
+                if (!response.ok) {
+                    throw new Error("Save failed");
+                }
+
+                document.getElementById("message").textContent = "Game Saved!";
+                document.getElementById("gameName").value = "";
+
+                loadGames();
+
+            } catch (error) {
+                document.getElementById("message").textContent =
+                    "Cannot save game. Check Backend!";
+            }
+        }
+
+
+        // 2. Receive games from Backend
+
+        async function loadGames() {
+
+            try {
+                const response = await fetch("http://localhost:3000/save-game");
+                const games = await response.json();
+
+                const list = document.getElementById("gameList");
+                list.innerHTML = "";
+
+                games.forEach(function (game) {
+
+                    const item = document.createElement("li");
+                    item.textContent = game.name + " ";
+
+
+                    // 3. Create Update Button
+
+                    const updateButton = document.createElement("button");
+                    updateButton.textContent = "Update";
+
+                    updateButton.onclick = function () {
+                        updateGame(game.id, game.name);
+                    };
+
+                    item.appendChild(updateButton);
+
+
+                    // 4. Create Delete Button
+
+                    const deleteButton = document.createElement("button");
+                    deleteButton.textContent = "Delete";
+
+                    deleteButton.onclick = function () {
+                        deleteGame(game.id);
+                    };
+
+                    item.appendChild(deleteButton);
+
+                    list.appendChild(item);
+                });
+
+            } catch (error) {
+                console.log("Cannot connect to Backend");
+            }
+        }
+
+
+        // 5. Send updated game to Backend
+
+        async function updateGame(gameId, oldName) {
+
+            const newName = prompt("Enter new game name:", oldName);
+
+            if (newName === null || !newName.trim()) {
+                return;
+            }
+
+            try {
+                const response = await fetch("http://localhost:3000/update-game", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        id: gameId,
+                        name: newName
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error("Update failed");
+                }
+
+                document.getElementById("message").textContent =
+                    "Game Updated!";
+
+                loadGames();
+
+            } catch (error) {
+                document.getElementById("message").textContent =
+                    "Cannot update game. Check Backend!";
+            }
+        }
+
+
+        // 6. Send game ID to Backend for Delete
+
+        async function deleteGame(gameId) {
+
+            const confirmation = confirm("Do you want to delete this game?");
+
+            if (!confirmation) {
+                return;
+            }
+
+            try {
+                const response = await fetch("http://localhost:3000/delete-game", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        id: gameId
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error("Delete failed");
+                }
+
+                document.getElementById("message").textContent =
+                    "Game Deleted!";
+
+                loadGames();
+
+            } catch (error) {
+                document.getElementById("message").textContent =
+                    "Cannot delete game. Check Backend!";
+            }
+        }
+
+
+        // 7. Load games when Website opens
+        loadGames();
+
+    </script>
+
+</body>
+
+</html>
