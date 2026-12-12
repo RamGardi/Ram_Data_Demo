@@ -1,8 +1,11 @@
 
+require("dotenv").config();
+
 const express = require("express");
 const cors = require("cors");
-const initSqlJs = require("sql.js");
-const fs = require("fs");
+const path = require("path");
+const { createClient } = require("@supabase/supabase-js");
+const WebSocket = require("ws");
 
 const app = express();
 
@@ -10,133 +13,121 @@ app.use(cors());
 app.use(express.json());
 
 
-// 1. Start Database
-async function startServer() {
+// 1. Connect Backend to Supabase
+const supabase = createClient(
+    process.env.SUPABASE_URL,
+    process.env.SUPABASE_SECRET_KEY,
+    {
+        realtime: {
+            transport: WebSocket
+        }
+    }
+);
 
-    const SQL = await initSqlJs();
 
-    let db;
+// 2. Show Website
+app.use(express.static(path.join(__dirname, "public")));
 
-    if (fs.existsSync("games.db")) {
-        const file = fs.readFileSync("games.db");
-        db = new SQL.Database(file);
-    } else {
-        db = new SQL.Database();
+
+// 3. Receive Game from Frontend and Save
+app.post("/save-game", async function (req, res) {
+
+    const name = req.body.name;
+
+    if (typeof name !== "string" || !name.trim()) {
+        return res.status(400).send("Enter game name");
     }
 
+    const { error } = await supabase
+        .from("games")
+        .insert({ name: name.trim() });
 
-    // 2. Create Games Table
-    db.run(`
-        CREATE TABLE IF NOT EXISTS games (
-            id INTEGER PRIMARY KEY,
-            name TEXT
-        )
-    `);
-
-
-    // 3. Save Database to Computer
-    function saveDatabase() {
-        const data = db.export();
-        fs.writeFileSync("games.db", Buffer.from(data));
+    if (error) {
+        console.error(error);
+        return res.status(500).send("Cannot save game");
     }
 
-    saveDatabase();
+    console.log("Saved Game:", name);
+
+    res.send("Game Saved!");
+});
 
 
-    // 4. Receive Game from Frontend and Save
-    app.post("/save-game", function (req, res) {
+// 4. Send Saved Games to Frontend
+app.get("/save-game", async function (req, res) {
 
-        const name = req.body.name;
+    const { data, error } = await supabase
+        .from("games")
+        .select("id, name")
+        .order("id");
 
-        if (typeof name !== "string" || !name.trim()) {
-            return res.status(400).send("Game name is required");
-        }
+    if (error) {
+        console.error(error);
+        return res.status(500).send("Cannot load games");
+    }
 
-        db.run(
-            "INSERT INTO games (name) VALUES (?)",
-            [name.trim()]
-        );
-
-        saveDatabase();
-
-        console.log("Saved Game:", name);
-
-        res.send("Game Saved!");
-    });
+    res.json(data);
+});
 
 
-    // 5. Send Saved Games to Frontend
-    app.get("/save-game", function (req, res) {
+// 5. Receive Updated Game from Frontend
+app.post("/update-game", async function (req, res) {
 
-        const result = db.exec("SELECT * FROM games");
+    const gameId = req.body.id;
+    const newName = req.body.name;
 
-        let games = [];
+    if (!Number.isInteger(gameId) ||
+        typeof newName !== "string" ||
+        !newName.trim()) {
+        return res.status(400).send("Invalid game details");
+    }
 
-        if (result.length > 0) {
-            games = result[0].values.map(function (row) {
-                return {
-                    id: row[0],
-                    name: row[1]
-                };
-            });
-        }
+    const { error } = await supabase
+        .from("games")
+        .update({ name: newName.trim() })
+        .eq("id", gameId);
 
-        res.json(games);
-    });
+    if (error) {
+        console.error(error);
+        return res.status(500).send("Cannot update game");
+    }
 
+    console.log("Updated Game:", newName);
 
-    // 6. Receive Updated Game and Save Changes
-    app.post("/update-game", function (req, res) {
-
-        const gameId = req.body.id;
-        const newName = req.body.name;
-
-        if (!Number.isInteger(gameId) ||
-            typeof newName !== "string" ||
-            !newName.trim()) {
-
-            return res.status(400).send("Invalid game details");
-        }
-
-        db.run(
-            "UPDATE games SET name = ? WHERE id = ?",
-            [newName.trim(), gameId]
-        );
-
-        saveDatabase();
-
-        console.log("Updated Game:", newName);
-
-        res.send("Game Updated!");
-    });
+    res.send("Game Updated!");
+});
 
 
-    // 7. Receive Game ID and Delete from Database
-    app.post("/delete-game", function (req, res) {
+// 6. Receive Game ID from Frontend and Delete
+app.post("/delete-game", async function (req, res) {
 
-        const gameId = req.body.id;
+    const gameId = req.body.id;
 
-        if (!Number.isInteger(gameId)) {
-            return res.status(400).send("Invalid game ID");
-        }
+    if (!Number.isInteger(gameId)) {
+        return res.status(400).send("Invalid game ID");
+    }
 
-        db.run(
-            "DELETE FROM games WHERE id = ?",
-            [gameId]
-        );
+    const { error } = await supabase
+        .from("games")
+        .delete()
+        .eq("id", gameId);
 
-        saveDatabase();
+    if (error) {
+        console.error(error);
+        return res.status(500).send("Cannot delete game");
+    }
 
-        console.log("Deleted Game ID:", gameId);
+    console.log("Deleted Game ID:", gameId);
 
-        res.send("Game Deleted!");
-    });
+    res.send("Game Deleted!");
+});
 
 
-    // 8. Start Backend Server
+// 7. Start Backend Server Locally
+if (require.main === module) {
     app.listen(3000, function () {
         console.log("Backend running at http://localhost:3000");
     });
 }
 
-startServer().catch(console.error);
+module.exports = app;
