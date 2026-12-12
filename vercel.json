@@ -1,0 +1,16 @@
+{
+    "rewrites": [
+        {
+            "source": "/save-game",
+            "destination": "/api"
+        },
+        {
+            "source": "/update-game",
+            "destination": "/api"
+        },
+        {
+            "source": "/delete-game",
+            "destination": "/api"
+        }
+    ]
+}
